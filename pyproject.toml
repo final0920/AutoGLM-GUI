@@ -58,4 +58,6 @@ allow-direct-references = true
 dev = [
     "pyinstaller>=6.17.0",
     "ruff>=0.14.9",
+    "pytest>=8.0.0",
+    "hypothesis>=6.100.0",
 ]

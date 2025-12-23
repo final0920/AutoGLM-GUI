@@ -33,3 +33,12 @@ logs/
 
 # macOS
 .DS_Store
+
+# Kiro
+.kiro/
+
+# Hypothesis
+.hypothesis/
+
+# pytest
+.pytest_cache/

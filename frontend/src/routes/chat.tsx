@@ -1,17 +1,29 @@
 import { createFileRoute } from '@tanstack/react-router';
 import * as React from 'react';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   connectWifi,
   disconnectWifi,
   listDevices,
   getConfig,
   saveConfig,
+  getBossConfig,
+  saveBossConfig,
+  getBossRecords,
+  getBossStats,
+  startBossApply,
+  stopBossApply,
   type Device,
   type ConfigSaveRequest,
+  type BossConfig,
+  type ApplyRecord,
+  type BossStatsResponse,
 } from '../api';
-import { DeviceSidebar } from '../components/DeviceSidebar';
+import { DeviceSidebar, type ViewMode } from '../components/DeviceSidebar';
 import { DevicePanel } from '../components/DevicePanel';
+import { BossConfigPanel, type BossConfig as BossConfigType } from '../components/BossConfigPanel';
+import { BossProgressView, type BossProgress } from '../components/BossProgressView';
+import { BossRecordList } from '../components/BossRecordList';
 import { Toast, type ToastType } from '../components/Toast';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -31,6 +43,7 @@ import {
   Eye,
   EyeOff,
   Server,
+  Briefcase,
 } from 'lucide-react';
 import { useTranslation } from '../lib/i18n-context';
 
@@ -70,6 +83,7 @@ function ChatComponent() {
   const t = useTranslation();
   const [devices, setDevices] = useState<Device[]>([]);
   const [currentDeviceId, setCurrentDeviceId] = useState<string>('');
+  const [viewMode, setViewMode] = useState<ViewMode>('chat');
   const [toast, setToast] = useState<{
     message: string;
     type: ToastType;
@@ -87,6 +101,20 @@ function ChatComponent() {
     base_url: '',
     model_name: '',
     api_key: '',
+  });
+
+  // Boss 相关状态
+  const [bossConfig, setBossConfig] = useState<BossConfig | null>(null);
+  const [bossRecords, setBossRecords] = useState<ApplyRecord[]>([]);
+  const [bossStats, setBossStats] = useState<BossStatsResponse | null>(null);
+  const [bossFilterDate, setBossFilterDate] = useState(new Date().toISOString().split('T')[0]);
+  const [bossLoading, setBossLoading] = useState(false);
+  const [bossProgress, setBossProgress] = useState<BossProgress>({
+    scanned_count: 0,
+    applied_count: 0,
+    skipped_count: 0,
+    status: 'idle',
+    current_job: null,
   });
 
   useEffect(() => {
@@ -226,6 +254,97 @@ function ChatComponent() {
     } catch (e) {
       showToast(t.toasts.wifiDisconnectError, 'error');
       console.error('Disconnect WiFi error:', e);
+    }
+  };
+
+  // Boss 相关函数
+  const loadBossConfig = useCallback(async () => {
+    try {
+      const res = await getBossConfig();
+      setBossConfig(res.config);
+    } catch (e) {
+      console.error('加载 Boss 配置失败:', e);
+    }
+  }, []);
+
+  const loadBossRecords = useCallback(async () => {
+    try {
+      const res = await getBossRecords(bossFilterDate);
+      setBossRecords(res.records);
+    } catch (e) {
+      console.error('加载 Boss 记录失败:', e);
+    }
+  }, [bossFilterDate]);
+
+  const loadBossStats = useCallback(async () => {
+    try {
+      const res = await getBossStats();
+      setBossStats(res);
+    } catch (e) {
+      console.error('加载 Boss 统计失败:', e);
+    }
+  }, []);
+
+  // 切换到 Boss 模式时加载数据
+  useEffect(() => {
+    if (viewMode === 'boss') {
+      loadBossConfig();
+      loadBossStats();
+      loadBossRecords();
+    }
+  }, [viewMode, loadBossConfig, loadBossStats, loadBossRecords]);
+
+  const handleSaveBossConfig = async (newConfig: BossConfigType) => {
+    setBossLoading(true);
+    try {
+      await saveBossConfig(newConfig);
+      setBossConfig(newConfig);
+      showToast('配置已保存', 'success');
+    } finally {
+      setBossLoading(false);
+    }
+  };
+
+  const handleBossStart = async () => {
+    if (!currentDeviceId) {
+      showToast('请先选择设备', 'error');
+      return;
+    }
+    if (!bossConfig) {
+      showToast('请先配置投递条件', 'error');
+      return;
+    }
+
+    try {
+      const res = await startBossApply(currentDeviceId);
+      if (res.success) {
+        setBossProgress(prev => ({ ...prev, status: 'running' }));
+        showToast('投递任务已启动', 'success');
+      } else {
+        showToast(res.message, 'error');
+      }
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : '启动失败', 'error');
+    }
+  };
+
+  const handleBossStop = async () => {
+    if (!currentDeviceId) return;
+
+    try {
+      const res = await stopBossApply(currentDeviceId);
+      if (res.success) {
+        setBossProgress(prev => ({
+          ...prev,
+          status: 'stopped',
+          ...(res.result || {}),
+        }));
+        showToast('投递已停止', 'info');
+        loadBossStats();
+        loadBossRecords();
+      }
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : '停止失败', 'error');
     }
   };
 
@@ -400,11 +519,58 @@ function ChatComponent() {
         onOpenConfig={() => setShowConfig(true)}
         onConnectWifi={handleConnectWifi}
         onDisconnectWifi={handleDisconnectWifi}
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
       />
 
       {/* Main content */}
       <div className="flex-1 flex items-stretch justify-center min-h-0 px-4 py-4">
-        {devices.length === 0 ? (
+        {viewMode === 'boss' ? (
+          /* Boss 模式 */
+          <div className="w-full max-w-7xl flex flex-col gap-4 overflow-auto pb-4">
+            {/* Boss 页面标题 */}
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-green-100 dark:bg-green-900/30">
+                <Briefcase className="h-5 w-5 text-green-600" />
+              </div>
+              <div>
+                <h1 className="text-xl font-bold">Boss 直聘自动投递</h1>
+                <p className="text-sm text-muted-foreground">
+                  配置筛选条件，AI 智能匹配投递
+                </p>
+              </div>
+            </div>
+
+            {/* Boss 主内容区 - 左侧40%，右侧60% */}
+            <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 flex-1">
+              {/* 左侧：配置面板 (2/5 = 40%) */}
+              <div className="lg:col-span-2">
+                <BossConfigPanel
+                  config={bossConfig}
+                  onSave={handleSaveBossConfig}
+                  loading={bossLoading}
+                />
+              </div>
+
+              {/* 右侧：进度和记录 (3/5 = 60%) */}
+              <div className="lg:col-span-3 flex flex-col gap-4">
+                <BossProgressView
+                  progress={bossProgress}
+                  stats={bossStats}
+                  onStart={handleBossStart}
+                  onStop={handleBossStop}
+                  disabled={!bossConfig || !currentDeviceId}
+                />
+                <BossRecordList
+                  records={bossRecords}
+                  filterDate={bossFilterDate}
+                  onFilterDateChange={setBossFilterDate}
+                  className="flex-1"
+                />
+              </div>
+            </div>
+          </div>
+        ) : devices.length === 0 ? (
           <div className="flex-1 flex items-center justify-center bg-slate-50 dark:bg-slate-950">
             <div className="text-center">
               <div className="flex h-20 w-20 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 mx-auto mb-4">

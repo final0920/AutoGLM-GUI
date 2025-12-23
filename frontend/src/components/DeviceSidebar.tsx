@@ -5,12 +5,16 @@ import {
   ChevronLeft,
   ChevronRight,
   Plug,
+  Briefcase,
+  MessageSquare,
 } from 'lucide-react';
 import { DeviceCard } from './DeviceCard';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import type { Device } from '../api';
 import { useTranslation } from '../lib/i18n-context';
+
+export type ViewMode = 'chat' | 'boss';
 
 const getInitialCollapsedState = (): boolean => {
   try {
@@ -29,6 +33,8 @@ interface DeviceSidebarProps {
   onOpenConfig: () => void;
   onConnectWifi: (deviceId: string) => void;
   onDisconnectWifi: (deviceId: string) => void;
+  viewMode: ViewMode;
+  onViewModeChange: (mode: ViewMode) => void;
 }
 
 export function DeviceSidebar({
@@ -38,6 +44,8 @@ export function DeviceSidebar({
   onOpenConfig,
   onConnectWifi,
   onDisconnectWifi,
+  viewMode,
+  onViewModeChange,
 }: DeviceSidebarProps) {
   const t = useTranslation();
   const [isCollapsed, setIsCollapsed] = useState(getInitialCollapsedState);
@@ -160,7 +168,28 @@ export function DeviceSidebar({
         <Separator className="mx-4" />
 
         {/* Bottom actions */}
-        <div className="p-3">
+        <div className="p-3 space-y-2">
+          {/* 模式切换 */}
+          <div className="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-full">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onViewModeChange('chat')}
+              className={`flex-1 gap-1 rounded-full ${viewMode === 'chat' ? 'bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-slate-100' : 'text-slate-500 dark:text-slate-400'}`}
+            >
+              <MessageSquare className="h-4 w-4" />
+              聊天
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onViewModeChange('boss')}
+              className={`flex-1 gap-1 rounded-full ${viewMode === 'boss' ? 'bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-slate-100' : 'text-slate-500 dark:text-slate-400'}`}
+            >
+              <Briefcase className="h-4 w-4" />
+              Boss
+            </Button>
+          </div>
           <Button
             variant="outline"
             onClick={onOpenConfig}

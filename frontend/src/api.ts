@@ -434,3 +434,125 @@ export async function deleteConfig(): Promise<{
   const res = await axios.delete('/api/config');
   return res.data;
 }
+
+
+// ============================================================
+// Boss 直聘自动投递 API
+// ============================================================
+
+export interface BossConfig {
+  city: string;
+  job_title: string;
+  salary_min: number | null;
+  salary_max: number | null;
+  company_sizes: string[];
+  experience: string | null;
+  resume_summary: string;
+  match_threshold: number;
+  daily_limit: number;
+}
+
+export interface BossConfigResponse {
+  config: BossConfig | null;
+  exists: boolean;
+}
+
+export interface ApplyRecord {
+  job_id: string;
+  company: string;
+  title: string;
+  salary: string;
+  match_score: number;
+  applied_at: string;
+  status: 'applied' | 'skipped';
+  skip_reason: string | null;
+}
+
+export interface BossRecordsResponse {
+  records: ApplyRecord[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface BossStatsResponse {
+  today_applied: number;
+  today_skipped: number;
+  total_applied: number;
+  total_skipped: number;
+  daily_limit: number;
+}
+
+export interface BossStartResponse {
+  success: boolean;
+  message: string;
+}
+
+export interface BossStopResponse {
+  success: boolean;
+  result: {
+    scanned_count: number;
+    applied_count: number;
+    skipped_count: number;
+    error_count: number;
+    stopped_reason: string | null;
+  } | null;
+}
+
+export async function getBossConfig(): Promise<BossConfigResponse> {
+  const res = await axios.get<BossConfigResponse>('/api/boss/config');
+  return res.data;
+}
+
+export async function saveBossConfig(
+  config: BossConfig
+): Promise<BossConfigResponse> {
+  const res = await axios.post<BossConfigResponse>('/api/boss/config', {
+    config,
+  });
+  return res.data;
+}
+
+export async function deleteBossConfig(): Promise<{ success: boolean }> {
+  const res = await axios.delete('/api/boss/config');
+  return res.data;
+}
+
+export async function startBossApply(
+  deviceId: string
+): Promise<BossStartResponse> {
+  const res = await axios.post<BossStartResponse>('/api/boss/start', {
+    device_id: deviceId,
+  });
+  return res.data;
+}
+
+export async function stopBossApply(
+  deviceId: string
+): Promise<BossStopResponse> {
+  const res = await axios.post<BossStopResponse>('/api/boss/stop', {
+    device_id: deviceId,
+  });
+  return res.data;
+}
+
+export async function getBossRecords(
+  filterDate?: string,
+  page: number = 1,
+  pageSize: number = 20
+): Promise<BossRecordsResponse> {
+  const params = new URLSearchParams();
+  if (filterDate) params.append('filter_date', filterDate);
+  params.append('page', String(page));
+  params.append('page_size', String(pageSize));
+
+  const res = await axios.get<BossRecordsResponse>(
+    `/api/boss/records?${params.toString()}`
+  );
+  return res.data;
+}
+
+export async function getBossStats(): Promise<BossStatsResponse> {
+  const res = await axios.get<BossStatsResponse>('/api/boss/stats');
+  return res.data;
+}
