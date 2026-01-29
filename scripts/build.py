@@ -10,12 +10,14 @@ Usage:
 """
 
 import argparse
+import platform
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).parent.parent
+IS_WINDOWS = platform.system() == "Windows"
 FRONTEND_DIR = ROOT_DIR / "frontend"
 STATIC_DIR = ROOT_DIR / "AutoGLM_GUI" / "static"
 
@@ -26,21 +28,21 @@ def build_frontend() -> bool:
 
     # Check if pnpm is available
     try:
-        subprocess.run(["pnpm", "--version"], check=True, capture_output=True)
+        subprocess.run(["pnpm", "--version"], check=True, capture_output=True, shell=IS_WINDOWS)
     except (subprocess.CalledProcessError, FileNotFoundError):
         print("Error: pnpm is not installed. Please install pnpm first.")
         return False
 
     # Install dependencies
     print("Installing frontend dependencies...")
-    result = subprocess.run(["pnpm", "install"], cwd=FRONTEND_DIR)
+    result = subprocess.run(["pnpm", "install"], cwd=FRONTEND_DIR, shell=IS_WINDOWS)
     if result.returncode != 0:
         print("Error: Failed to install frontend dependencies.")
         return False
 
     # Build
     print("Building frontend...")
-    result = subprocess.run(["pnpm", "build"], cwd=FRONTEND_DIR)
+    result = subprocess.run(["pnpm", "build"], cwd=FRONTEND_DIR, shell=IS_WINDOWS)
     if result.returncode != 0:
         print("Error: Failed to build frontend.")
         return False
